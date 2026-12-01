@@ -1,4 +1,5 @@
-.DS_STORE
-inputs/
+.DS_Store
+inputs/*
+!inputs/.gitkeep
 instructions/
 /target
