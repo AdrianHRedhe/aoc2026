@@ -4,6 +4,7 @@ fn main() {
     let use_example_data = false;
     let input = read_input(4, use_example_data);
     println!("Part 1: {}", part1(&input));
+    println!("Part 2: {}", part2(&input));
 }
 
 fn part1(input: &str) -> usize {
@@ -13,9 +14,13 @@ fn part1(input: &str) -> usize {
         .sum()
 }
 
+fn part2(input: &str) -> usize {
+    shortest_valid_instruction_length(&parse_barcode(input))
+}
+
 type Barcode = Vec<Color>;
 
-#[derive(Debug, PartialEq, Clone, Eq, Hash, Copy)]
+#[derive(PartialEq, Clone, Copy)]
 enum Color {
     Red,
     Orange,
@@ -26,61 +31,28 @@ enum Color {
     Unknown,
 }
 
-impl Color {
-    const KNOWN: [Color; 6] = [
-        Color::Red,
-        Color::Orange,
-        Color::Yellow,
-        Color::Green,
-        Color::Blue,
-        Color::Violet,
-    ];
-    fn is_compatible_with(self, other: Color) -> bool {
-        self == Color::Unknown || other == Color::Unknown || self == other
-    }
-}
-
 fn shortest_valid_instruction_length(barcode: &Barcode) -> usize {
     (1..=barcode.len())
-        .find(|&length| {
-            let instruction = &barcode[..length];
-            has_any_valid_instruction(barcode, instruction)
-        })
+        .find(|&instruction_length| is_valid_instruction_length(barcode, instruction_length))
         .expect("the whole barcode is always a valid instruction")
 }
 
-fn has_any_valid_instruction(barcode: &Barcode, instruction: &[Color]) -> bool {
-    let all_deterministic_instructions = get_deterministic_instructions(instruction);
-    all_deterministic_instructions
-        .iter()
-        .any(|instruction| is_valid_instruction(barcode, instruction))
+fn is_valid_instruction_length(barcode: &Barcode, instruction_length: usize) -> bool {
+    (0..=instruction_length).all(|offset| {
+        let column = barcode
+            .iter()
+            .skip(offset)
+            .step_by(instruction_length)
+            .copied();
+        is_only_one_known_color_in_column(column)
+    })
 }
 
-fn is_valid_instruction(barcode: &Barcode, instruction: &[Color]) -> bool {
-    let repeated_instruction = instruction.iter().cycle().take(barcode.len());
-    barcode
-        .iter()
-        .zip(repeated_instruction)
-        .all(|(&barcode_color, &instruction_color)| {
-            barcode_color.is_compatible_with(instruction_color)
-        })
-}
-
-/// get all possible instruction
-fn get_deterministic_instructions(instruction: &[Color]) -> Vec<Barcode> {
-    match instruction
-        .iter()
-        .position(|&color| color == Color::Unknown)
-    {
-        None => vec![instruction.to_vec()], // Base case no unkowns left
-        Some(index) => Color::KNOWN
-            .into_iter()
-            .flat_map(|color| {
-                let mut updated_instruction = instruction.to_vec();
-                updated_instruction[index] = color;
-                get_deterministic_instructions(&updated_instruction)
-            })
-            .collect(),
+fn is_only_one_known_color_in_column(column: impl Iterator<Item = Color>) -> bool {
+    let mut known = column.filter(|&color| color != Color::Unknown);
+    match known.next() {
+        None => true,
+        Some(first_color) => known.all(|color| color == first_color),
     }
 }
 
@@ -109,11 +81,18 @@ fn parse_color(c: char) -> Option<Color> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use aoc2026::read_input_file;
 
     #[test]
     fn part1_example() {
         let use_example_data = true;
         let example = read_input(4, use_example_data);
         assert_eq!(part1(&example), 16);
+    }
+
+    #[test]
+    fn part2_example() {
+        let example = read_input_file("04_test2.txt");
+        assert_eq!(part2(&example), 16);
     }
 }
