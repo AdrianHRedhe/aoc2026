@@ -5,11 +5,19 @@ fn main() {
     let use_example_data = false;
     let input = read_input(5, use_example_data);
     println!("Part 1: {}", part1(&input));
+    println!("Part 2: {}", part2(&input));
 }
 
 fn part1(input: &str) -> u32 {
     let starting_state = HashSet::from([0]);
     can_be_reached_in_several_rounds(starting_state, &parse_microwave(input), 3)
+        .into_iter()
+        .sum()
+}
+
+fn part2(input: &str) -> u32 {
+    let starting_state = HashSet::from([0]);
+    all_that_can_be_safely_reached(starting_state, &parse_microwave(input))
         .into_iter()
         .sum()
 }
@@ -26,6 +34,18 @@ enum MicrowaveButton {
     Octal,
 }
 
+fn all_that_can_be_safely_reached(inputs: HashSet<u32>, microwave: &Microwave) -> HashSet<u32> {
+    let outputs: HashSet<u32> = inputs
+        .iter()
+        .flat_map(|&input| can_be_reached_in_1_round(input, microwave.clone()))
+        .collect();
+    if outputs.len() == inputs.len() {
+        inputs
+    } else {
+        all_that_can_be_safely_reached(outputs.clone(), microwave)
+    }
+}
+
 fn can_be_reached_in_several_rounds(
     inputs: HashSet<u32>,
     microwave: &Microwave,
@@ -38,15 +58,24 @@ fn can_be_reached_in_several_rounds(
             .iter()
             .flat_map(|&input| can_be_reached_in_1_round(input, microwave.clone()))
             .collect();
-        &outputs | &can_be_reached_in_several_rounds(outputs.clone(), microwave, n_rounds_left - 1)
+        can_be_reached_in_several_rounds(outputs.clone(), microwave, n_rounds_left - 1)
     }
 }
 
 fn can_be_reached_in_1_round(state: u32, microwave: Microwave) -> HashSet<u32> {
     microwave
         .iter()
-        .map(|button| press(button.clone(), state))
+        .map(|button| press_safe(button.clone(), state))
         .collect()
+}
+
+fn press_safe(button: MicrowaveButton, state: u32) -> u32 {
+    let updated_value = press(button, state);
+    if updated_value < 10000 {
+        updated_value
+    } else {
+        state
+    }
 }
 
 fn press(button: MicrowaveButton, state: u32) -> u32 {
@@ -149,5 +178,12 @@ mod tests {
         let use_example_data = true;
         let example = read_input(5, use_example_data);
         assert_eq!(part1(&example), 4268);
+    }
+
+    #[test]
+    fn part2_example() {
+        let use_example_data = true;
+        let example = read_input(5, use_example_data);
+        assert_eq!(part2(&example), 35332647);
     }
 }
