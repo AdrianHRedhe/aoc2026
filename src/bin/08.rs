@@ -1,17 +1,30 @@
 use aoc2026::read_input;
 use tap::Pipe;
 
+const PART2_OFFSET: usize = 100_000_000_000_000;
+
 fn main() {
     let use_example_data = false;
     let input = read_input(8, use_example_data);
     println!("Part 1: {}", part1(&input));
+    println!("Part 2: {}", part2(&input));
 }
 
 fn part1(input: &str) -> String {
     let instruction = input.lines().map(parse_line).pipe(parse_into_instruction);
-    calculate_password(&instruction)
+    password_by_simulation(&instruction)
 }
 
+fn part2(input: &str) -> String {
+    let instruction = input.lines().map(parse_line).pipe(parse_into_instruction);
+    let updated = Instruction {
+        start: instruction.start + PART2_OFFSET,
+        ..instruction
+    };
+    password_by_tracing(&updated)
+}
+
+#[derive(Clone)]
 struct Instruction {
     seed: String,
     start: usize,
@@ -24,7 +37,7 @@ enum InstructionLine {
     PasswordLength(usize),
 }
 
-fn calculate_password(instruction: &Instruction) -> String {
+fn password_by_simulation(instruction: &Instruction) -> String {
     let full = grow_until_size(&instruction.seed, instruction.start + instruction.length);
     full.chars()
         .skip(instruction.start - 1) // start is 1 based index so we turn it back into 0 based
@@ -35,7 +48,7 @@ fn calculate_password(instruction: &Instruction) -> String {
 fn grow_until_size(input: &str, size: usize) -> String {
     fn go(input: String, size: usize, iteration: usize) -> String {
         if input.len() >= size {
-            input.to_string()
+            input
         } else {
             go(grow(input, iteration), size, iteration + 1)
         }
@@ -53,6 +66,46 @@ fn grow(initial: String, iteration: usize) -> String {
         .chars()
         .chain(additional.into_iter().rev())
         .collect()
+}
+
+fn password_by_tracing(instruction: &Instruction) -> String {
+    let seed_as_vec: Vec<char> = instruction.seed.chars().collect();
+    let zero_indexed_start = instruction.start - 1; // 1-based to 0-based
+    (zero_indexed_start..zero_indexed_start + instruction.length)
+        .map(|position| char_at(&seed_as_vec, position))
+        .collect()
+}
+
+fn char_at(seed: &[char], position: usize) -> char {
+    if position < seed.len() {
+        seed[position]
+    } else {
+        char_at(seed, ancestor_position(seed.len(), position))
+    }
+}
+
+fn ancestor_position(seed_len: usize, position: usize) -> usize {
+    let iteration = iteration_that_appended_position(seed_len, position);
+    let append_start = len_after(seed_len, iteration - 1);
+    let offset = position - append_start;
+
+    let copy_start = iteration - 1;
+    let reversed_offset = iteration - 1 - offset;
+
+    copy_start + reversed_offset
+}
+
+fn iteration_that_appended_position(seed_len: usize, position: usize) -> usize {
+    (1..position)
+        .find(|&iteration| position < len_after(seed_len, iteration))
+        .expect("Iterations grow slower than the string used for the password")
+}
+
+fn len_after(seed_len: usize, iteration: usize) -> usize {
+    fn appended_after(iteration: usize) -> usize {
+        iteration * (iteration + 1) / 2
+    }
+    seed_len + appended_after(iteration)
 }
 
 fn parse_into_instruction(lines: impl Iterator<Item = InstructionLine>) -> Instruction {
@@ -95,5 +148,26 @@ mod tests {
         let use_example_data = true;
         let example = read_input(8, use_example_data);
         assert_eq!(part1(&example), "dceacbed");
+    }
+
+    #[test]
+    fn part2_example() {
+        let use_example_data = true;
+        let example = read_input(8, use_example_data);
+        assert_eq!(part2(&example), "edebcaac");
+    }
+
+    #[test]
+    fn tracing_matches_simulation() {
+        let use_example_data = true;
+        let example = read_input(8, use_example_data);
+        let example_instruction = example.lines().map(parse_line).pipe(parse_into_instruction);
+        for start in 1..2000 {
+            let probe = Instruction {
+                start,
+                ..example_instruction.clone()
+            };
+            assert_eq!(password_by_tracing(&probe), password_by_simulation(&probe));
+        }
     }
 }
