@@ -44,13 +44,13 @@ struct Point {
 }
 
 impl Point {
-    fn neighbours(self) -> (Option<Point>, Option<Point>, Option<Point>, Option<Point>) {
+    fn neighbours(self) -> [Option<Point>; 4] {
         // (0,0) is top left corner in this system
         let above = self.y.checked_sub(1).map(|y| Point { y, ..self });
         let right = self.x.checked_add(1).map(|x| Point { x, ..self });
         let below = self.y.checked_add(1).map(|y| Point { y, ..self });
         let left = self.x.checked_sub(1).map(|x| Point { x, ..self });
-        (above, right, below, left)
+        [above, right, below, left]
     }
 }
 
@@ -69,26 +69,29 @@ enum Connection {
 }
 
 fn deduce_mainboard(mut mainboard: Mainboard) -> Mainboard {
-    while let Some((position, tile)) = deduce_one_update(&mainboard) {
-        mainboard.insert(position, tile);
+    let mut to_visit: Vec<Point> = mainboard.keys().copied().collect();
+
+    while let Some(position) = to_visit.pop() {
+        if let Some(tile) = deduce_if_unknown(&position, &mainboard) {
+            mainboard.insert(position, tile);
+            // The only positions to re-check are neighbours of this position
+            to_visit.extend(position.neighbours().into_iter().flatten());
+        }
     }
     mainboard
 }
 
-fn deduce_one_update(mainboard: &Mainboard) -> Option<(Point, Tile)> {
-    mainboard.iter().find_map(|(position, tile)| match tile {
-        Tile::Obstruction | Tile::Trace(_) => None,
-        Tile::Unknown => {
-            let updated_tile = deduce_tile(position, mainboard)?;
-            Some((*position, updated_tile))
-        }
-    })
+fn deduce_if_unknown(position: &Point, mainboard: &Mainboard) -> Option<Tile> {
+    match mainboard.get(position) {
+        Some(Tile::Unknown) => deduce_tile(position, mainboard),
+        None | Some(Tile::Obstruction) | Some(Tile::Trace(_)) => None,
+    }
 }
 
 fn deduce_tile(position: &Point, mainboard: &Mainboard) -> Option<Tile> {
     let tile_at = |point: Option<Point>| point.and_then(|point| mainboard.get(&point));
 
-    let (above, right, below, left) = position.neighbours();
+    let [above, right, below, left] = position.neighbours();
     deduce_trace(
         // directions here are seen from the neighbour side
         connection_from(tile_at(above), Direction::Down),
